@@ -1,0 +1,4 @@
+node_modules/
+.gdrive-fetcher-file-state.json
+.gdrive-fetcher-sync-state.json
+*.tmp
