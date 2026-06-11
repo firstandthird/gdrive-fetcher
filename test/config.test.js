@@ -4,6 +4,7 @@ const test = require('node:test');
 const {
   extractDriveFileId,
   extractDriveFolderId,
+  normalizeEmailSyncs,
   normalizeFileSyncs,
   normalizeFolderSyncs
 } = require('../src/config');
@@ -107,5 +108,112 @@ test('rejects placeholder IDs for enabled targets', () => {
         ]
       }),
     /placeholder/
+  );
+});
+
+test('normalizes email targets with defaults', () => {
+  const targets = normalizeEmailSyncs(
+    {
+      emailSyncs: [
+        {
+          key: 'sales',
+          name: 'Sales',
+          query: 'label:sales newer_than:1y',
+          outputDir: 'emails/sales'
+        },
+        {
+          key: 'disabled',
+          name: 'Disabled',
+          enabled: false,
+          outputDir: 'emails/disabled'
+        }
+      ]
+    },
+    '/repo'
+  );
+
+  assert.deepEqual(targets, [
+    {
+      key: 'sales',
+      name: 'Sales',
+      enabled: true,
+      query: 'label:sales newer_than:1y',
+      outputDir: 'emails/sales',
+      absoluteOutputDir: '/repo/emails/sales',
+      format: 'eml',
+      maxResults: null,
+      type: 'email'
+    }
+  ]);
+});
+
+test('normalizes markdown email targets with max results', () => {
+  const targets = normalizeEmailSyncs(
+    {
+      emailSyncs: [
+        {
+          key: 'sales',
+          name: 'Sales',
+          query: 'from:sales@example.com',
+          outputDir: 'emails/sales',
+          format: 'md',
+          maxResults: 25
+        }
+      ]
+    },
+    '/repo'
+  );
+
+  assert.equal(targets[0].format, 'md');
+  assert.equal(targets[0].maxResults, 25);
+});
+
+test('rejects invalid email target format and max results', () => {
+  assert.throws(
+    () =>
+      normalizeEmailSyncs({
+        emailSyncs: [
+          {
+            key: 'sales',
+            name: 'Sales',
+            query: 'label:sales',
+            outputDir: 'emails/sales',
+            format: 'pdf'
+          }
+        ]
+      }),
+    /format must be "eml" or "md"/
+  );
+
+  assert.throws(
+    () =>
+      normalizeEmailSyncs({
+        emailSyncs: [
+          {
+            key: 'sales',
+            name: 'Sales',
+            query: 'label:sales',
+            outputDir: 'emails/sales',
+            maxResults: 0
+          }
+        ]
+      }),
+    /maxResults must be a positive integer/
+  );
+});
+
+test('rejects missing query for enabled email targets', () => {
+  assert.throws(
+    () =>
+      normalizeEmailSyncs({
+        emailSyncs: [
+          {
+            key: 'sales',
+            name: 'Sales',
+            outputDir: 'emails/sales'
+          }
+        ]
+      }),
+    /query must be set/
   );
 });

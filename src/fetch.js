@@ -15,6 +15,10 @@ const {
   syncPlannedFile,
   writeSyncState
 } = require('./drive-sync');
+const {
+  GMAIL_READONLY_SCOPE,
+  syncEmailTargets
+} = require('./gmail-sync');
 
 function selectTargets(targets, onlyKeys, typeName) {
   if (!onlyKeys) {
@@ -28,14 +32,15 @@ function selectTargets(targets, onlyKeys, typeName) {
   });
 }
 
-function validateOnlyKeys(onlyKeys, fileTargets, folderTargets) {
+function validateOnlyKeys(onlyKeys, fileTargets, folderTargets, emailTargets = []) {
   if (!onlyKeys) {
     return;
   }
 
   const allKeys = new Set([
     ...fileTargets.map((target) => target.key),
-    ...folderTargets.map((target) => target.key)
+    ...folderTargets.map((target) => target.key),
+    ...emailTargets.map((target) => target.key)
   ]);
   const missing = onlyKeys.filter((key) => !allKeys.has(key));
 
@@ -257,31 +262,54 @@ function mergeSummaries(...summaries) {
   );
 }
 
-async function fetchTargets({ authorize, credentialsPath, tokenPath, fileTargets, folderTargets, onlyKeys, mode, cwd }) {
-  validateOnlyKeys(onlyKeys, fileTargets, folderTargets);
+async function fetchTargets({
+  authorize,
+  credentialsPath,
+  tokenPath,
+  fileTargets,
+  folderTargets,
+  emailTargets = [],
+  onlyKeys,
+  mode,
+  cwd
+}) {
+  validateOnlyKeys(onlyKeys, fileTargets, folderTargets, emailTargets);
 
   const selectedFileTargets =
-    mode === 'folders-only' ? [] : selectTargets(fileTargets, onlyKeys, 'file');
+    ['folders-only', 'emails-only'].includes(mode) ? [] : selectTargets(fileTargets, onlyKeys, 'file');
   const selectedFolderTargets =
-    mode === 'files-only' ? [] : selectTargets(folderTargets, onlyKeys, 'folder');
+    ['files-only', 'emails-only'].includes(mode) ? [] : selectTargets(folderTargets, onlyKeys, 'folder');
+  const selectedEmailTargets =
+    ['files-only', 'folders-only'].includes(mode) ? [] : selectTargets(emailTargets, onlyKeys, 'email');
 
-  if (selectedFileTargets.length + selectedFolderTargets.length === 0) {
+  if (selectedFileTargets.length + selectedFolderTargets.length + selectedEmailTargets.length === 0) {
     console.log('No matching sync targets selected.');
     return { synced: 0, skipped: 0, warnings: 0, failures: 0 };
   }
 
-  const { auth, google } = await authorize(credentialsPath, tokenPath, [
+  const scopes = [
     DRIVE_READONLY_SCOPE,
     DOCS_READONLY_SCOPE
-  ]);
+  ];
+  if (selectedEmailTargets.length > 0) {
+    scopes.push(GMAIL_READONLY_SCOPE);
+  }
+
+  const { auth, google } = await authorize(credentialsPath, tokenPath, scopes);
   const drive = google.drive({ version: 'v3', auth });
   const docs = google.docs({ version: 'v1', auth });
+  const gmail = selectedEmailTargets.length > 0
+    ? google.gmail({ version: 'v1', auth })
+    : null;
   const fileSummary = await syncFileTargets(selectedFileTargets, drive, docs, {
     cwd,
     forceRefresh: onlyKeys !== null
   });
   const folderSummary = await syncFolderTargets(selectedFolderTargets, drive, docs);
-  const total = mergeSummaries(fileSummary, folderSummary);
+  const emailSummary = gmail
+    ? await syncEmailTargets(selectedEmailTargets, gmail)
+    : { synced: 0, skipped: 0, warnings: 0, failures: 0 };
+  const total = mergeSummaries(fileSummary, folderSummary, emailSummary);
 
   if (total.failures > 0) {
     console.error(

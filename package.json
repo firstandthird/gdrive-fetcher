@@ -2,7 +2,7 @@
   "name": "gdrive-fetcher",
   "version": "0.1.0",
   "private": true,
-  "description": "Reusable CLI for fetching configured Google Drive files and folders.",
+  "description": "Reusable CLI for fetching configured Google Drive files, folders, and Gmail messages.",
   "bin": {
     "gdrive-fetcher": "bin/gdrive-fetcher.js"
   },
@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "google-auth-library": "^10.7.0",
-    "googleapis": "^173.0.0"
+    "googleapis": "^173.0.0",
+    "mailparser": "^3.9.9",
+    "turndown": "^7.2.4"
   },
   "engines": {
     "node": ">=18"

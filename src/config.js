@@ -59,6 +59,18 @@ function assertOptionalString(value, fieldName) {
   return assertString(value, fieldName);
 }
 
+function assertOptionalPositiveInteger(value, fieldName) {
+  if (value === undefined) {
+    return null;
+  }
+
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${fieldName} must be a positive integer when provided.`);
+  }
+
+  return value;
+}
+
 function extractDriveFileId(value) {
   const trimmed = value.trim();
   const match =
@@ -208,17 +220,90 @@ function normalizeFolderSyncs(parsed, cwd = process.cwd()) {
   return normalized.filter((entry) => entry.enabled);
 }
 
+function normalizeEmailSyncs(parsed, cwd = process.cwd()) {
+  const emailSyncs = parsed.emailSyncs;
+  if (emailSyncs === undefined) {
+    return [];
+  }
+  if (!Array.isArray(emailSyncs)) {
+    throw new Error('Config file field "emailSyncs" must be an array when provided.');
+  }
+
+  const seenKeys = new Set();
+  const normalized = [];
+
+  emailSyncs.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error(`emailSyncs[${index}] must be an object.`);
+    }
+
+    const key = assertString(entry.key, `emailSyncs[${index}].key`);
+    const name = assertString(entry.name, `emailSyncs[${index}].name`);
+    const enabled = assertOptionalBoolean(entry.enabled, `emailSyncs[${index}].enabled`, true);
+    const query = assertOptionalString(entry.query, `emailSyncs[${index}].query`);
+    const outputDir = assertString(entry.outputDir, `emailSyncs[${index}].outputDir`);
+    const format = entry.format === undefined ? 'eml' : assertString(entry.format, `emailSyncs[${index}].format`);
+    const maxResults = assertOptionalPositiveInteger(
+      entry.maxResults,
+      `emailSyncs[${index}].maxResults`
+    );
+
+    if (seenKeys.has(key)) {
+      throw new Error(`Duplicate sync key "${key}" in emailSyncs.`);
+    }
+    seenKeys.add(key);
+
+    if (!['eml', 'md'].includes(format)) {
+      throw new Error(`emailSyncs[${index}].format must be "eml" or "md".`);
+    }
+
+    if (!enabled) {
+      normalized.push({
+        key,
+        name,
+        enabled,
+        query: null,
+        outputDir,
+        absoluteOutputDir: resolvePath(outputDir, cwd),
+        format,
+        maxResults,
+        type: 'email'
+      });
+      return;
+    }
+
+    if (!query) {
+      throw new Error(`emailSyncs[${index}].query must be set when enabled.`);
+    }
+
+    normalized.push({
+      key,
+      name,
+      enabled,
+      query,
+      outputDir,
+      absoluteOutputDir: resolvePath(outputDir, cwd),
+      format,
+      maxResults,
+      type: 'email'
+    });
+  });
+
+  return normalized.filter((entry) => entry.enabled);
+}
+
 async function loadSyncTargets(configPath, options = {}) {
   const parsed = await loadRawConfig(configPath);
   const cwd = options.cwd || process.cwd();
   const fileTargets = normalizeFileSyncs(parsed, cwd);
   const folderTargets = normalizeFolderSyncs(parsed, cwd);
+  const emailTargets = normalizeEmailSyncs(parsed, cwd);
 
-  if (fileTargets.length + folderTargets.length === 0) {
+  if (fileTargets.length + folderTargets.length + emailTargets.length === 0) {
     throw new Error('Config file has no enabled sync targets.');
   }
 
-  return { fileTargets, folderTargets };
+  return { fileTargets, folderTargets, emailTargets };
 }
 
 module.exports = {
@@ -226,6 +311,7 @@ module.exports = {
   extractDriveFileId,
   extractDriveFolderId,
   loadSyncTargets,
+  normalizeEmailSyncs,
   normalizeFileSyncs,
   normalizeFolderSyncs,
   resolvePath

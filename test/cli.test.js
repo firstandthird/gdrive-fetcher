@@ -30,6 +30,11 @@ test('parses fetch target filters', () => {
 
 test('rejects conflicting fetch modes', () => {
   assert.throws(() => parseFetchArgs(['--files-only', '--folders-only']), /cannot be used/);
+  assert.throws(() => parseFetchArgs(['--emails-only', '--files-only']), /cannot be used/);
+});
+
+test('parses emails-only fetch mode', () => {
+  assert.equal(parseFetchArgs(['--emails-only']).mode, 'emails-only');
 });
 
 test('parses login force flag', () => {

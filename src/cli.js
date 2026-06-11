@@ -10,10 +10,11 @@ const {
 } = require('./google-auth');
 const { DEFAULT_CONFIG_PATH, loadSyncTargets, resolvePath } = require('./config');
 const { DOCS_READONLY_SCOPE, DRIVE_READONLY_SCOPE } = require('./drive-sync');
+const { GMAIL_READONLY_SCOPE } = require('./gmail-sync');
 const { fetchTargets } = require('./fetch');
 
 function printHelp() {
-  console.log(`Fetch configured Google Drive files and folders.
+  console.log(`Fetch configured Google Drive files, folders, and Gmail messages.
 
 Usage:
   gdrive-fetcher set-console-app --file ./oauth-client.json
@@ -23,7 +24,7 @@ Usage:
 Commands:
   set-console-app   Save a Google OAuth client JSON under ~/.config/gdrive-fetcher.
   login             Run Google OAuth and cache a refresh token.
-  fetch             Fetch configured files and folders.
+  fetch             Fetch configured files, folders, and emails.
 
 Global options:
   -h, --help        Show this help message.
@@ -31,7 +32,7 @@ Global options:
 }
 
 function printFetchHelp() {
-  console.log(`Fetch configured Google Drive targets.
+  console.log(`Fetch configured Google Drive and Gmail targets.
 
 Usage:
   gdrive-fetcher fetch --config ./gdrive-fetcher.config.json
@@ -42,6 +43,7 @@ Options:
   --only <keys>         Comma-separated target keys to fetch.
   --files-only          Fetch only fileSyncs targets.
   --folders-only        Fetch only folderSyncs targets.
+  --emails-only         Fetch only emailSyncs targets.
   --credentials <path>  OAuth client JSON path.
   --token <path>        Cached OAuth token path.
   -h, --help            Show this help message.
@@ -97,6 +99,14 @@ function readValue(argv, index, flagName) {
   return value;
 }
 
+function setFetchMode(options, nextMode, flagName) {
+  if (options.mode !== 'all' && options.mode !== nextMode) {
+    throw new Error(`${flagName} cannot be used with another --*-only mode.`);
+  }
+
+  options.mode = nextMode;
+}
+
 function parseFetchArgs(argv) {
   const options = {
     configPath: DEFAULT_CONFIG_PATH,
@@ -133,17 +143,15 @@ function parseFetchArgs(argv) {
       continue;
     }
     if (arg === '--files-only') {
-      if (options.mode === 'folders-only') {
-        throw new Error('--files-only cannot be used with --folders-only.');
-      }
-      options.mode = 'files-only';
+      setFetchMode(options, 'files-only', '--files-only');
       continue;
     }
     if (arg === '--folders-only') {
-      if (options.mode === 'files-only') {
-        throw new Error('--folders-only cannot be used with --files-only.');
-      }
-      options.mode = 'folders-only';
+      setFetchMode(options, 'folders-only', '--folders-only');
+      continue;
+    }
+    if (arg === '--emails-only') {
+      setFetchMode(options, 'emails-only', '--emails-only');
       continue;
     }
     if (arg === '--credentials') {
@@ -280,7 +288,7 @@ async function runLogin(argv) {
   await authorize(
     options.credentialsPath,
     options.tokenPath,
-    [DRIVE_READONLY_SCOPE, DOCS_READONLY_SCOPE],
+    [DRIVE_READONLY_SCOPE, DOCS_READONLY_SCOPE, GMAIL_READONLY_SCOPE],
     { forceLogin: options.force }
   );
 }
@@ -293,7 +301,7 @@ async function runFetch(argv) {
   }
 
   const configDir = path.dirname(options.configPath);
-  const { fileTargets, folderTargets } = await loadSyncTargets(options.configPath, {
+  const { fileTargets, folderTargets, emailTargets } = await loadSyncTargets(options.configPath, {
     cwd: configDir
   });
   await fetchTargets({
@@ -302,6 +310,7 @@ async function runFetch(argv) {
     tokenPath: options.tokenPath,
     fileTargets,
     folderTargets,
+    emailTargets,
     onlyKeys: options.onlyKeys,
     mode: options.mode,
     cwd: configDir
