@@ -4,7 +4,35 @@ Reusable CLI for fetching configured Google Drive files, folders, and Gmail mess
 
 ## Setup
 
-Create a Google Cloud OAuth client for a desktop app, then save it:
+### Create the Google client app
+
+This CLI uses a local OAuth desktop flow because it reads user-owned Google Drive
+and Gmail data with your consent.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and create
+   or select a project.
+2. Go to **APIs & Services > Library** and enable the APIs you need:
+   - **Google Drive API**: required for Drive file metadata, folder traversal,
+     file downloads, and Google Sheets export.
+   - **Google Docs API**: required when Google Docs are converted to Markdown.
+   - **Gmail API**: required for `emailSyncs`.
+3. Go to **Google Auth Platform** or **APIs & Services > OAuth consent screen**
+   and configure the consent screen:
+   - Use **Internal** if this is only for your Google Workspace organization.
+   - Use **External** for personal Gmail accounts or users outside your org.
+   - Add yourself as a test user if the app is external and still in testing.
+4. Go to **Google Auth Platform > Clients** or **APIs & Services > Credentials**.
+5. Create an OAuth client:
+   - Application type: **Desktop app**
+   - Name: any local label, such as `gdrive-fetcher`
+6. Download the OAuth client JSON.
+
+Google's own setup docs cover the same flow for
+[Workspace OAuth credentials](https://developers.google.com/workspace/guides/create-credentials),
+[Drive API quickstarts](https://developers.google.com/workspace/drive/api/quickstart/nodejs),
+and [Gmail API quickstarts](https://developers.google.com/workspace/gmail/api/quickstart/nodejs).
+
+### Save credentials and log in
 
 ```bash
 gdrive-fetcher set-console-app --file ./google-oauth-client.json
